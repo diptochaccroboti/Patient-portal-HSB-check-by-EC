@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Factor Near You</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.6s ease-out;
+        }
+        .animate-slideIn {
+            animation: slideIn 0.4s ease-out;
+        }
+        #map {
+            height: 600px;
+            width: 100%;
+            border-radius: 1.5rem;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+            backdrop-filter: blur(4px);
+        }
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #4F46E5, #7C3AED);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-gray-50 to-indigo-100 min-h-screen font-sans antialiased">
+    <div id="main-container" class="flex flex-col">
+        <!-- Navigation -->
+        <nav class="glass-effect bg-gradient-to-r from-indigo-900 to-purple-800 text-white p-6 shadow-2xl sticky top-0 z-50">
+            <div class="container mx-auto flex justify-between items-center">
+                <h1 class="text-3xl font-extrabold tracking-tight gradient-text">Factor Near You</h1>
+                <div class="space-x-4">
+                    <button id="showPatientPortal" class="px-6 py-3 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition duration-300 ease-in-out transform hover:scale-105 shadow-lg">Dashboard</button>
+                    <button id="showAdminPortal" class="px-6 py-3 bg-indigo-600 text-white rounded-full font-semibold hover:bg-indigo-700 transition duration-300 ease-in-out transform hover:scale-105 shadow-lg">Admin Portal</button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Patient Portal -->
+        <div id="patientPortal" class="container mx-auto p-8 hidden">
+            <h2 class="text-4xl font-extrabold text-center gradient-text mb-10 animate-fadeIn">Find Factor Near You</h2>
+            <div class="max-w-lg mx-auto mb-12 relative">
+                <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                    <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1116.65 16.65z" />
+                    </svg>
+                </div>
+                <input id="searchDistrict" type="text" placeholder="Search by District" class="w-full pl-12 pr-4 py-4 rounded-xl glass-effect focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out placeholder-gray-400 shadow-lg">
+            </div>
+            <div id="map" class="mb-12"></div>
+            <div id="factorList" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"></div>
+        </div>
+
+        <!-- Admin Portal -->
+        <div id="adminPortal" class="container mx-auto p-8 hidden">
+            <div id="adminLogin" class="max-w-md mx-auto glass-effect p-8 rounded-2xl shadow-2xl animate-fadeIn">
+                <h2 class="text-3xl font-extrabold text-center gradient-text mb-8">Admin Login</h2>
+                <div class="mb-6">
+                    <input id="adminUsername" type="text" placeholder="Username" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out placeholder-gray-400">
+                </div>
+                <div class="mb-6">
+                    <input id="adminPassword" type="password" placeholder="Password" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out placeholder-gray-400">
+                </div>
+                <button id="adminLoginBtn" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition duration-300 ease-in-out transform hover:scale-105 shadow-lg">Login</button>
+            </div>
+
+            <div id="adminDashboard" class="hidden">
+                <h2 class="text-4xl font-extrabold text-center gradient-text mb-10 animate-fadeIn">Admin Dashboard</h2>
+                <div class="max-w-md mx-auto glass-effect p-8 rounded-2xl shadow-2xl mb-12 animate-fadeIn">
+                    <h3 class="text-2xl font-semibold gradient-text mb-6">Add Factor Availability</h3>
+                    <div class="mb-4">
+                        <input id="factorType" type="text" placeholder="Factor Type" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                    </div>
+                    <div class="mb-4">
+                        <input id="iu" type="number" placeholder="IU" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                    </div>
+                    <div class="mb-4">
+                        <select id="district" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                            <option value="" disabled selected>Select District</option>
+                            <option value="Bagerhat">Bagerhat</option>
+                            <option value="Bandarban">Bandarban</option>
+                            <option value="Barguna">Barguna</option>
+                            <option value="Barisal">Barisal</option>
+                            <option value="Bhola">Bhola</option>
+                            <option value="Bogra">Bogra</option>
+                            <option value="Brahmanbaria">Brahmanbaria</option>
+                            <option value="Chandpur">Chandpur</option>
+                            <option value="Chattogram">Chattogram</option>
+                            <option value="Chuadanga">Chuadanga</option>
+                            <option value="Cox's Bazar">Cox's Bazar</option>
+                            <option value="Cumilla">Cumilla</option>
+                            <option value="Dhaka">Dhaka</option>
+                            <option value="Dinajpur">Dinajpur</option>
+                            <option value="Faridpur">Faridpur</option>
+                            <option value="Feni">Feni</option>
+                            <option value="Gaibandha">Gaibandha</option>
+                            <option value="Gazipur">Gazipur</option>
+                            <option value="Gopalganj">Gopalganj</option>
+                            <option value="Habiganj">Habiganj</option>
+                            <option value="Jamalpur">Jamalpur</option>
+                            <option value="Jashore">Jashore</option>
+                            <option value="Jhalokati">Jhalokati</option>
+                            <option value="Jhenaidah">Jhenaidah</option>
+                            <option value="Joypurhat">Joypurhat</option>
+                            <option value="Khagrachari">Khagrachari</option>
+                            <option value="Khulna">Khulna</option>
+                            <option value="Kishoreganj">Kishoreganj</option>
+                            <option value="Kurigram">Kurigram</option>
+                            <option value="Kushtia">Kushtia</option>
+                            <option value="Lakshmipur">Lakshmipur</option>
+                            <option value="Lalmonirhat">Lalmonirhat</option>
+                            <option value="Madaripur">Madaripur</option>
+                            <option value="Magura">Magura</option>
+                            <option value="Manikganj">Manikganj</option>
+                            <option value="Meherpur">Meherpur</option>
+                            <option value="Moulvibazar">Moulvibazar</option>
+                            <option value="Munshiganj">Munshiganj</option>
+                            <option value="Mymensingh">Mymensingh</option>
+                            <option value="Naogaon">Naogaon</option>
+                            <option value="Narail">Narail</option>
+                            <option value="Narayanganj">Narayanganj</option>
+                            <option value="Narsingdi">Narsingdi</option>
+                            <option value="Natore">Natore</option>
+                            <option value="Nawabganj">Nawabganj</option>
+                            <option value="Netrokona">Netrokona</option>
+                            <option value="Nilphamari">Nilphamari</option>
+                            <option value="Noakhali">Noakhali</option>
+                            <option value="Pabna">Pabna</option>
+                            <option value="Panchagarh">Panchagarh</option>
+                            <option value="Patuakhali">Patuakhali</option>
+                            <option value="Pirojpur">Pirojpur</option>
+                            <option value="Rajbari">Rajbari</option>
+                            <option value="Rajshahi">Rajshahi</option>
+                            <option value="Rangamati">Rangamati</option>
+                            <option value="Rangpur">Rangpur</option>
+                            <option value="Satkhira">Satkhira</option>
+                            <option value="Shariatpur">Shariatpur</option>
+                            <option value="Sherpur">Sherpur</option>
+                            <option value="Sirajganj">Sirajganj</option>
+                            <option value="Sunamganj">Sunamganj</option>
+                            <option value="Sylhet">Sylhet</option>
+                            <option value="Tangail">Tangail</option>
+                            <option value="Thakurgaon">Thakurgaon</option>
+                        </select>
+                    </div>
+                    <div class="mb-4">
+                        <input id="donorPhone" type="text" placeholder="Donor Phone No" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                    </div>
+                    <div class="mb-4">
+                        <input id="address" type="text" placeholder="Address" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                    </div>
+                    <div class="mb-6">
+                        <label class="flex items-center">
+                            <input id="availableNow" type="checkbox" class="mr-2 h-5 w-5 text-indigo-600 focus:ring-indigo-500 rounded">
+                            <span class="text-gray-700 font-medium">Available Now</span>
+                        </label>
+                    </div>
+                    <button id="submitFactor" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-4 rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition duration-300 ease-in-out transform hover:scale-105 shadow-lg">Submit</button>
+                </div>
+                <div class="mt-8">
+                    <h3 class="text-2xl font-semibold text-center gradient-text mb-6 animate-fadeIn">Your Submitted Posts</h3>
+                    <div id="adminFactorList" class="grid gap-6 md:grid-cols-2 lg:grid-cols-3"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Modal -->
+        <div id="editModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden z-50">
+            <div class="glass-effect p-8 rounded-2xl shadow-2xl max-w-md w-full animate-slideIn">
+                <h3 class="text-2xl font-semibold gradient-text mb-6">Edit Factor Availability</h3>
+                <div class="mb-4">
+                    <input id="editFactorType" type="text" placeholder="Factor Type" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                </div>
+                <div class="mb-4">
+                    <input id="editIU" type="number" placeholder="IU" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                </div>
+                <div class="mb-4">
+                    <select id="editDistrict" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                        <option value="" disabled selected>Select District</option>
+                        <option value="Bagerhat">Bagerhat</option>
+                        <option value="Bandarban">Bandarban</option>
+                        <option value="Barguna">Barguna</option>
+                        <option value="Barisal">Barisal</option>
+                        <option value="Bhola">Bhola</option>
+                        <option value="Bogra">Bogra</option>
+                        <option value="Brahmanbaria">Brahmanbaria</option>
+                        <option value="Chandpur">Chandpur</option>
+                        <option value="Chattogram">Chattogram</option>
+                        <option value="Chuadanga">Chuadanga</option>
+                        <option value="Cox's Bazar">Cox's Bazar</option>
+                        <option value="Cumilla">Cumilla</option>
+                        <option value="Dhaka">Dhaka</option>
+                        <option value="Dinajpur">Dinajpur</option>
+                        <option value="Faridpur">Faridpur</option>
+                        <option value="Feni">Feni</option>
+                        <option value="Gaibandha">Gaibandha</option>
+                        <option value="Gazipur">Gazipur</option>
+                        <option value="Gopalganj">Gopalganj</option>
+                        <option value="Habiganj">Habiganj</option>
+                        <option value="Jamalpur">Jamalpur</option>
+                        <option value="Jashore">Jashore</option>
+                        <option value="Jhalokati">Jhalokati</option>
+                        <option value="Jhenaidah">Jhenaidah</option>
+                        <option value="Joypurhat">Joypurhat</option>
+                        <option value="Khagrachari">Khagrachari</option>
+                        <option value="Khulna">Khulna</option>
+                        <option value="Kishoreganj">Kishoreganj</option>
+                        <option value="Kurigram">Kurigram</option>
+                        <option value="Kushtia">Kushtia</option>
+                        <option value="Lakshmipur">Lakshmipur</option>
+                        <option value="Lalmonirhat">Lalmonirhat</option>
+                        <option value="Madaripur">Madaripur</option>
+                        <option value="Magura">Magura</option>
+                        <option value="Manikganj">Manikganj</option>
+                        <option value="Meherpur">Meherpur</option>
+                        <option value="Moulvibazar">Moulvibazar</option>
+                        <option value="Munshiganj">Munshiganj</option>
+                        <option value="Mymensingh">Mymensingh</option>
+                        <option value="Naogaon">Naogaon</option>
+                        <option value="Narail">Narail</option>
+                        <option value="Narayanganj">Narayanganj</option>
+                        <option value="Narsingdi">Narsingdi</option>
+                        <option value="Natore">Natore</option>
+                        <option value="Nawabganj">Nawabganj</option>
+                        <option value="Netrokona">Netrokona</option>
+                        <option value="Nilphamari">Nilphamari</option>
+                        <option value="Noakhali">Noakhali</option>
+                        <option value="Pabna">Pabna</option>
+                        <option value="Panchagarh">Panchagarh</option>
+                        <option value="Patuakhali">Patuakhali</option>
+                        <option value="Pirojpur">Pirojpur</option>
+                        <option value="Rajbari">Rajbari</option>
+                        <option value="Rajshahi">Rajshahi</option>
+                        <option value="Rangamati">Rangamati</option>
+                        <option value="Rangpur">Rangpur</option>
+                        <option value="Satkhira">Satkhira</option>
+                        <option value="Shariatpur">Shariatpur</option>
+                        <option value="Sherpur">Sherpur</option>
+                        <option value="Sirajganj">Sirajganj</option>
+                        <option value="Sunamganj">Sunamganj</option>
+                        <option value="Sylhet">Sylhet</option>
+                        <option value="Tangail">Tangail</option>
+                        <option value="Thakurgaon">Thakurgaon</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <input id="editDonorPhone" type="text" placeholder="Donor Phone No" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                </div>
+                <div class="mb-4">
+                    <input id="editAddress" type="text" placeholder="Address" class="w-full p-4 rounded-xl bg-white/80 border border-gray-200/50 focus:ring-2 focus:ring-indigo-500 focus:outline-none transition duration-300 ease-in-out">
+                </div>
+                <div class="mb-6">
+                    <label class="flex items-center">
+                        <input id="editAvailableNow" type="checkbox" class="mr-2 h-5 w-5 text-indigo-600 focus:ring-indigo-500 rounded">
+                        <span class="text-gray-700 font-medium">Available Now</span>
+                    </label>
+                </div>
+                <div class="flex justify-end space-x-3">
+                    <button id="cancelEdit" class="bg-gray-200/80 text-gray-800 px-6 py-3 rounded-xl font-semibold hover:bg-gray-300/80 transition duration-300 ease-in-out shadow-md">Cancel</button>
+                    <button id="saveEdit" class="bg-gradient-to-r from-indigo-600 to-purple-600 text-white px-6 py-3 rounded-xl font-semibold hover:from-indigo-700 hover:to-purple-700 transition duration-300 ease-in-out shadow-md">Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-app.js";
+        import { getDatabase, ref, set, get, onValue, update, remove } from "https://www.gstatic.com/firebasejs/11.9.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAV9UE--_uvESJtxgXWjCmeG-_fMnzkjGs",
+            authDomain: "factor-near-you-database.firebaseapp.com",
+            projectId: "factor-near-you-database",
+            storageBucket: "factor-near-you-database.firebasestorage.app",
+            messagingSenderId: "939690338767",
+            appId: "1:939690338767:web:4a78325ef02927e8d74aba"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Default admin credentials
+        const ADMIN_CREDENTIALS = {
+            "Barisal RYC": "barisal123",
+            "Khulna RYC": "khulna123",
+            "CTG RYC": "ctg123"
+        };
+
+        // District coordinates (approximate center points for each district)
+        const districtCoordinates = {
+            "Bagerhat": [22.6576, 89.7895],
+            "Bandarban": [22.1953, 92.2184],
+            "Barguna": [22.1571, 90.1266],
+            "Barisal": [22.7022, 90.3466],
+            "Bhola": [22.6903, 90.6440],
+            "Bogra": [24.8481, 89.3727],
+            "Brahmanbaria": [23.9576, 91.1110],
+            "Chandpur": [23.2321, 90.6631],
+            "Chattogram": [22.3569, 91.7832],
+            "Chuadanga": [23.6410, 88.8490],
+            "Cox's Bazar": [21.4272, 92.0058],
+            "Cumilla": [23.4619, 91.1809],
+            "Dhaka": [23.8103, 90.4125],
+            "Dinajpur": [25.6279, 88.6378],
+            "Faridpur": [23.6071, 89.8428],
+            "Feni": [23.0159, 91.3976],
+            "Gaibandha": [25.3290, 89.5438],
+            "Gazipur": [24.0023, 90.4264],
+            "Gopalganj": [23.0051, 89.8266],
+            "Habiganj": [24.3745, 91.4155],
+            "Jamalpur": [24.9375, 89.9378],
+            "Jashore": [23.1664, 89.2087],
+            "Jhalokati": [22.6406, 90.1987],
+            "Jhenaidah": [23.5414, 89.1746],
+            "Joypurhat": [25.1015, 89.0227],
+            "Khagrachari": [23.1193, 91.9846],
+            "Khulna": [22.8158, 89.5682],
+            "Kishoreganj": [24.4386, 90.7766],
+            "Kurigram": [25.8072, 89.6293],
+            "Kushtia": [23.9013, 89.1201],
+            "Lakshmipur": [22.9427, 90.8290],
+            "Lalmonirhat": [25.9923, 89.2847],
+            "Madaripur": [23.1641, 90.1897],
+            "Magura": [23.4875, 89.4198],
+            "Manikganj": [23.8617, 90.0003],
+            "Meherpur": [23.7712, 88.6318],
+            "Moulvibazar": [24.4861, 91.7704],
+            "Munshiganj": [23.5436, 90.5305],
+            "Mymensingh": [24.7467, 90.4074],
+            "Naogaon": [24.7936, 88.9318],
+            "Narail": [23.1725, 89.5127],
+            "Narayanganj": [23.6337, 90.5099],
+            "Narsingdi": [23.9322, 90.7157],
+            "Natore": [24.4111, 89.0076],
+            "Nawabganj": [24.6066, 88.2700],
+            "Netrokona": [24.8701, 90.7290],
+            "Nilphamari": [25.9316, 88.8467],
+            "Noakhali": [22.8350, 91.1014],
+            "Pabna": [24.0063, 89.2372],
+            "Panchagarh": [26.3350, 88.5577],
+            "Patuakhali": [22.3596, 90.3299],
+            "Pirojpur": [22.5797, 89.9752],
+            "Rajbari": [23.7574, 89.6440],
+            "Rajshahi": [24.3745, 88.6042],
+            "Rangamati": [22.7324, 92.2985],
+            "Rangpur": [25.7468, 89.2508],
+            "Satkhira": [22.7185, 89.0705],
+            "Shariatpur": [23.2423, 90.4348],
+            "Sherpur": [25.0208, 90.0153],
+            "Sirajganj": [24.4534, 89.7007],
+            "Sunamganj": [25.0658, 91.3950],
+            "Sylhet": [24.8949, 91.8687],
+            "Tangail": [24.2514, 89.9167],
+            "Thakurgaon": [26.0330, 88.4617]
+        };
+
+        // DOM Elements
+        const patientPortal = document.getElementById("patientPortal");
+        const adminPortal = document.getElementById("adminPortal");
+        const adminLogin = document.getElementById("adminLogin");
+        const adminDashboard = document.getElementById("adminDashboard");
+        const factorList = document.getElementById("factorList");
+        const adminFactorList = document.getElementById("adminFactorList");
+        const searchDistrict = document.getElementById("searchDistrict");
+        const editModal = document.getElementById("editModal");
+        let currentAdmin = null;
+        let currentEditFactorId = null;
+        let map = null;
+        let markers = null;
+
+        // Initialize Map
+        function initializeMap() {
+            map = L.map('map').setView([23.6850, 90.3563], 7); // Center on Bangladesh
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+            markers = L.markerClusterGroup();
+            map.addLayer(markers);
+        }
+
+        // Show Patient Portal by default
+        patientPortal.classList.remove("hidden");
+        initializeMap();
+
+        // Portal switching
+        document.getElementById("showPatientPortal").addEventListener("click", () => {
+            patientPortal.classList.remove("hidden");
+            adminPortal.classList.add("hidden");
+            if (!map) initializeMap();
+        });
+
+        document.getElementById("showAdminPortal").addEventListener("click", () => {
+            adminPortal.classList.remove("hidden");
+            patientPortal.classList.add("hidden");
+        });
+
+        // Admin Login
+        document.getElementById("adminLoginBtn").addEventListener("click", () => {
+            const username = document.getElementById("adminUsername").value;
+            const password = document.getElementById("adminPassword").value;
+
+            if (ADMIN_CREDENTIALS[username] && ADMIN_CREDENTIALS[username] === password) {
+                adminLogin.classList.add("hidden");
+                adminDashboard.classList.remove("hidden");
+                currentAdmin = username;
+                alert("Admin Login Successful!");
+                loadAdminPosts();
+            } else {
+                alert("Invalid credentials!");
+            }
+        });
+
+        // Submit Factor Information
+        document.getElementById("submitFactor").addEventListener("click", async () => {
+            const factorType = document.getElementById("factorType").value;
+            const iu = document.getElementById("iu").value;
+            const district = document.getElementById("district").value;
+            const donorPhone = document.getElementById("donorPhone").value;
+            const address = document.getElementById("address").value;
+            const availableNow = document.getElementById("availableNow").checked;
+            const submittedBy = currentAdmin;
+            const timestamp = new Date().toISOString();
+
+            if (factorType && iu && district && donorPhone && address && submittedBy) {
+                const factorId = Date.now().toString();
+                await set(ref(db, 'factors/' + factorId), {
+                    factorId,
+                    factorType,
+                    iu,
+                    district,
+                    donorPhone,
+                    address,
+                    availableNow,
+                    submittedBy,
+                    timestamp
+                });
+                alert("Factor information submitted!");
+                document.getElementById("factorType").value = "";
+                document.getElementById("iu").value = "";
+                document.getElementById("district").value = "";
+                document.getElementById("donorPhone").value = "";
+                document.getElementById("address").value = "";
+                document.getElementById("availableNow").checked = false;
+                loadAdminPosts();
+            } else {
+                alert("Please fill all fields!");
+            }
+        });
+
+        // Display Factor List and Update Map
+        function displayFactors(factors, containerId) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = "";
+            if (containerId === 'factorList') {
+                markers.clearLayers();
+            }
+            factors.forEach(factor => {
+                const card = document.createElement("div");
+                card.className = "relative glass-effect p-6 rounded-2xl shadow-xl hover:shadow-2xl transition duration-300 ease-in-out transform hover:-translate-y-2 animate-fadeIn";
+                card.innerHTML = `
+                    <div class="absolute top-3 right-3 px-4 py-2 text-white text-sm font-semibold rounded-full ${factor.availableNow ? 'bg-green-500/80' : 'bg-red-500/80'} shadow-md backdrop-blur-sm">
+                        ${factor.availableNow ? 'Available' : 'Not Available'}
+                    </div>
+                    <h3 class="text-xl font-semibold gradient-text mb-4">${factor.factorType}</h3>
+                    <p class="text-gray-700 mb-2"><strong>IU:</strong> ${factor.iu}</p>
+                    <p class="text-gray-700 mb-2"><strong>District:</strong> ${factor.district}</p>
+                    <p class="text-gray-700 mb-2"><strong>Donor Phone:</strong> ${factor.donorPhone}</p>
+                    <p class="text-gray-700 mb-2"><strong>Address:</strong> ${factor.address}</p>
+                    <p class="text-gray-700 mb-2"><strong>Submitted By:</strong> ${factor.submittedBy}</p>
+                    <p class="text-gray-700"><strong>Date:</strong> ${new Date(factor.timestamp).toLocaleDateString()}</p>
+                    ${containerId === 'adminFactorList' ? `
+                        <div class="flex space-x-3 mt-6">
+                            <button class="edit-factor bg-yellow-500/80 text-white px-4 py-2 rounded-xl font-semibold hover:bg-yellow-600/80 transition duration-300 ease-in-out transform hover:scale-105 shadow-md">Edit</button>
+                            <button class="delete-factor bg-red-500/80 text-white px-4 py-2 rounded-xl font-semibold hover:bg-red-600/80 transition duration-300 ease-in-out transform hover:scale-105 shadow-md">Delete</button>
+                            <button class="toggle-availability bg-indigo-600/80 text-white px-4 py-2 rounded-xl font-semibold hover:bg-indigo-700/80 transition duration-300 ease-in-out transform hover:scale-105 shadow-md">Toggle Availability</button>
+                        </div>
+                    ` : ''}
+                `;
+                card.dataset.id = factor.factorId;
+                container.appendChild(card);
+
+                // Add marker to map for Patient Portal
+                if (containerId === 'factorList' && districtCoordinates[factor.district]) {
+                    const [lat, lng] = districtCoordinates[factor.district];
+                    const marker = L.marker([lat, lng]).bindPopup(`
+                        <b class="font-semibold">${factor.factorType}</b><br>
+                        IU: ${factor.iu}<br>
+                        District: ${factor.district}<br>
+                        Phone: ${factor.donorPhone}<br>
+                        Address: ${factor.address}<br>
+                        Status: ${factor.availableNow ? 'Available' : 'Not Available'}
+                    `);
+                    markers.addLayer(marker);
+                }
+            });
+
+            // Add event listeners for edit, delete, and toggle buttons in admin view
+            if (containerId === 'adminFactorList') {
+                document.querySelectorAll('.edit-factor').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const factorId = button.parentElement.parentElement.dataset.id;
+                        const factorRef = ref(db, 'factors/' + factorId);
+                        const snapshot = await get(factorRef);
+                        if (snapshot.exists() && snapshot.val().submittedBy === currentAdmin) {
+                            const factor = snapshot.val();
+                            document.getElementById("editFactorType").value = factor.factorType;
+                            document.getElementById("editIU").value = factor.iu;
+                            document.getElementById("editDistrict").value = factor.district;
+                            document.getElementById("editDonorPhone").value = factor.donorPhone;
+                            document.getElementById("editAddress").value = factor.address;
+                            document.getElementById("editAvailableNow").checked = factor.availableNow;
+                            currentEditFactorId = factorId;
+                            editModal.classList.remove("hidden");
+                        } else {
+                            alert("You can only edit your own posts!");
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.delete-factor').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const factorId = button.parentElement.parentElement.dataset.id;
+                        const factorRef = ref(db, 'factors/' + factorId);
+                        const snapshot = await get(factorRef);
+                        if (snapshot.exists() && snapshot.val().submittedBy === currentAdmin) {
+                            if (confirm("Are you sure you want to delete this post?")) {
+                                await remove(factorRef);
+                                alert("Post deleted successfully!");
+                            }
+                        } else {
+                            alert("You can only delete your own posts!");
+                        }
+                    });
+                });
+
+                document.querySelectorAll('.toggle-availability').forEach(button => {
+                    button.addEventListener('click', async () => {
+                        const factorId = button.parentElement.parentElement.dataset.id;
+                        const factorRef = ref(db, 'factors/' + factorId);
+                        const snapshot = await get(factorRef);
+                        if (snapshot.exists() && snapshot.val().submittedBy === currentAdmin) {
+                            const currentAvailability = snapshot.val().availableNow;
+                            await update(factorRef, { availableNow: !currentAvailability });
+                        } else {
+                            alert("You can only toggle availability for your own posts!");
+                        }
+                    });
+                });
+            }
+        }
+
+        // Edit Modal Handlers
+        document.getElementById("cancelEdit").addEventListener("click", () => {
+            editModal.classList.add("hidden");
+            currentEditFactorId = null;
+        });
+
+        document.getElementById("saveEdit").addEventListener("click", async () => {
+            const factorType = document.getElementById("editFactorType").value;
+            const iu = document.getElementById("editIU").value;
+            const district = document.getElementById("editDistrict").value;
+            const donorPhone = document.getElementById("editDonorPhone").value;
+            const address = document.getElementById("editAddress").value;
+            const availableNow = document.getElementById("editAvailableNow").checked;
+            const submittedBy = currentAdmin;
+            const timestamp = new Date().toISOString();
+
+            if (factorType && iu && district && donorPhone && address && submittedBy) {
+                const factorRef = ref(db, 'factors/' + currentEditFactorId);
+                const snapshot = await get(factorRef);
+                if (snapshot.exists() && snapshot.val().submittedBy === currentAdmin) {
+                    await update(factorRef, {
+                        factorId: currentEditFactorId,
+                        factorType,
+                        iu,
+                        district,
+                        donorPhone,
+                        address,
+                        availableNow,
+                        submittedBy,
+                        timestamp
+                    });
+                    alert("Factor information updated!");
+                    editModal.classList.add("hidden");
+                    currentEditFactorId = null;
+                } else {
+                    alert("You can only edit your own posts!");
+                }
+            } else {
+                alert("Please fill all fields!");
+            }
+        });
+
+        // Load Admin's Posts
+        function loadAdminPosts() {
+            const factorsRef = ref(db, 'factors/');
+            onValue(factorsRef, (snapshot) => {
+                const data = snapshot.val();
+                let factors = data ? Object.values(data) : [];
+                factors = factors.filter(factor => factor.submittedBy === currentAdmin);
+                factors.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                displayFactors(factors, 'adminFactorList');
+            });
+        }
+
+        // Fetch and Display Factors for Patient Portal
+        const factorsRef = ref(db, 'factors/');
+        onValue(factorsRef, (snapshot) => {
+            const data = snapshot.val();
+            let factors = data ? Object.values(data) : [];
+            factors.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+            displayFactors(factors, 'factorList');
+        });
+
+        // Search by District
+        searchDistrict.addEventListener("input", () => {
+            const searchTerm = searchDistrict.value.toLowerCase();
+            onValue(factorsRef, (snapshot) => {
+                const data = snapshot.val();
+                let factors = data ? Object.values(data) : [];
+                if (searchTerm) {
+                    factors = factors.filter(factor => factor.district.toLowerCase().includes(searchTerm));
+                }
+                factors.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                displayFactors(factors, 'factorList');
+            });
+        });
+    </script>
+</body>
+</html>
